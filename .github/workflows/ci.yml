@@ -1,39 +1,54 @@
-name: C++ Build and Test CI
+﻿name: C++ CI with Build Logging
 
-on: 
-    push:
-      branches: [ main ]
-    pull_request:
-      branches: [ main ]
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
-jobs: 
-  build-and-test:
+jobs:
+  build-and-debug:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-     uses: actions/Checkout
+        uses: actions/checkout@v4
 
-      - name: Compile C++ project
-      run: g++ -Wall -Wextra validator.cpp test_main.cpp -o test_app
+      - name: Install compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++
 
-      - name: run automated tests
-      run: ./test_app
+      - name: Print environment info
+        run: |
+          echo "=== Build Date ===" > build.log
+          date >> build.log
+          echo "=== Branch ===" >> build.log
+          echo "$GITHUB_REF_NAME" >> build.log
+          echo "=== Compiler Version ===" >> build.log
+          g++ --version >> build.log
 
+      - name: Compile with warnings
+        run: |
+          echo "=== Compilation ===" >> build.log
+          set -o pipefail
+          g++ -Wall -Wextra validator.cpp test_main.cpp -o test_app 2>&1 | tee -a build.log
 
+      - name: Run tests
+        run: |
+          echo "=== Tests Output ===" >> build.log
+          set -o pipefail
+          ./test_app 2>&1 | tee -a build.log
 
+      - name: Show log on failure
+        if: failure()
+        run: |
+          echo "=== BUILD LOG AFTER FAILURE ==="
+          cat build.log
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+      - name: Upload build log artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-build-log
+          path: build.log
